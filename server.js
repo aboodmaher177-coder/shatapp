@@ -46,6 +46,23 @@ io.on('connection', (socket) => {
     }
   });
 
+  // نمرر الصورة للطرف الثاني من غير ما نخزنها
+  socket.on('image', (data) => {
+    if (socket.partner && typeof data === 'string' &&
+        data.startsWith('data:image/jpeg;base64,') && data.length < 900000) {
+      socket.partner.emit('image', data);
+    }
+  });
+
+  // تمرير إشارات المكالمة للطرف الثاني
+  socket.on('signal', (data) => {
+    if (socket.partner && data) socket.partner.emit('signal', data);
+  });
+
+  socket.on('report', () => {
+    if (socket.partner) console.log('بلاغ على:', socket.partner.handshake.address);
+  });
+
   socket.on('skip', () => {
     leave(socket);
     pairUp(socket);
@@ -55,5 +72,5 @@ io.on('connection', (socket) => {
 });
 
 server.listen(process.env.PORT || 3000, () => {
-  console.log('Server running on http://localhost:3000');
+  console.log('Server running');
 });
