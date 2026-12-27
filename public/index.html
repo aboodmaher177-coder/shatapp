@@ -1,3 +1,23 @@
+
+
+تخطى إلى المحتوى
+استخدام Gmail مع قارئات الشاشة
+3 من 1,604
+شاركت بعض بيانات حسابك على Google مع "GitHub"
+البريد الوارد
+
+Google
+السبت، 26 ديسمبر، 10:17 م ‎(قبل 21 ساعة)‎
+تتبُّع بيانات حسابك على Google abood.maher177@gmail.com أرسلنا إليك هذه الرسالة الإلكترونية لأنّك استخدمت ميزة "تسجيل الدخول باستخدام حساب Google" لتسجيل الدخول
+
+zoox - زوكس
+7:27 م ‎(قبل 10 دقائق)‎
+const express = require('express'); const http = require('http'); const { Server } = require('socket.io'); const app = express(); const server = http.createServ
+
+zoox - زوكس <abood.maher177@gmail.com‏>
+7:37 م ‎(قبل 0 دقيقة)‎
+Google
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -6,25 +26,50 @@
 <title>دردشة عشوائية</title>
 <style>
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, sans-serif; background: #111827; color: #fff; display: flex; flex-direction: column; height: 100vh; }
-#status { padding: 14px; text-align: center; background: #1f2937; font-size: 16px; }
+body { margin: 0; font-family: Arial, sans-serif; background: #111827; color: #fff; display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+#status { padding: 14px; text-align: center; background: #1f2937; }
 #messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .msg { max-width: 75%; padding: 8px 12px; border-radius: 12px; word-wrap: break-word; }
 .me { align-self: flex-start; background: #2563eb; }
 .them { align-self: flex-end; background: #374151; }
-#bar { display: flex; gap: 8px; padding: 10px; background: #1f2937; }
-#text { flex: 1; padding: 10px; border-radius: 8px; border: none; font-size: 16px; }
-button { padding: 10px 14px; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; color: #fff; }
+.msg img { display: block; max-width: 100%; border-radius: 8px; }
+.msg img.blur { filter: blur(25px); cursor: pointer; }
+.clip { overflow: hidden; }
+#bar { display: flex; gap: 6px; padding: 8px; background: #1f2937; }
+#text { flex: 1; min-width: 0; padding: 10px; border-radius: 8px; border: none; font-size: 16px; }
+button { padding: 10px; border: none; border-radius: 8px; font-size: 15px; cursor: pointer; color: #fff; }
+button:disabled { opacity: .4; }
 #send { background: #16a34a; }
 #skip { background: #dc2626; }
 #start { background: #2563eb; }
+#photo, #camera, #voice, #video { background: #7c3aed; }
+#tools, #incoming { display: flex; gap: 6px; padding: 8px; justify-content: center; align-items: center; background: #1f2937; }
+#callBox { position: relative; background: #000; text-align: center; }
+#remote { width: 100%; max-height: 45vh; }
+#local { position: absolute; width: 90px; left: 8px; top: 8px; }
+[hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div id="status">اضغط ابدأ للبحث عن شخص</div>
+<div id="callBox" hidden>
+<video id="remote" autoplay playsinline></video>
+<video id="local" autoplay playsinline muted></video>
+<div><button id="hang" style="background:#dc2626">إنهاء المكالمة</button></div>
+</div>
+<div id="incoming" hidden><span id="incText"></span><button id="accept" style="background:#16a34a">قبول</button><button id="reject" style="background:#dc2626">رفض</button></div>
 <div id="messages"></div>
+<div id="tools">
+<button id="camera" disabled>📷 تصوير</button>
+<button id="photo" disabled>🖼️ صورة</button>
+<button id="voice" disabled>📞</button>
+<button id="video" disabled>🎥</button>
+<button id="report" disabled style="background:#b45309">إبلاغ</button>
+</div>
 <div id="bar">
 <button id="start">ابدأ</button>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
 <input id="text" placeholder="اكتب رسالتك..." disabled>
 <button id="send" disabled>إرسال</button>
 <button id="skip" disabled>تخطي</button>
@@ -33,69 +78,205 @@ button { padding: 10px 14px; border: none; border-radius: 8px; font-size: 15px; 
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const socket = io();
-const statusEl = document.getElementById('status');
-const messagesEl = document.getElementById('messages');
-const textEl = document.getElementById('text');
-const sendBtn = document.getElementById('send');
-const skipBtn = document.getElementById('skip');
-const startBtn = document.getElementById('start');
+const $ = (id) => document.getElementById(id);
+const statusEl = $('status'), messagesEl = $('messages'), textEl = $('text');
+const sendBtn = $('send'), skipBtn = $('skip'), startBtn = $('start');
+const photoBtn = $('photo'), fileEl = $('file');
+let match = 0; // رقم المحادثة الحالية
 
 function setChatEnabled(on) {
-textEl.disabled = !on;
-sendBtn.disabled = !on;
-skipBtn.disabled = false;
+  textEl.disabled = sendBtn.disabled = photoBtn.disabled = !on;
+  $('camera').disabled = $('voice').disabled = $('video').disabled = $('report').disabled = !on;
+  if (!on) endCall(false);
 }
 
+function addBubble(mine) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + (mine ? 'me' : 'them');
+  messagesEl.appendChild(div);
+  return div;
+}
+
+function scrollDown() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+
 function addMessage(text, mine) {
-const div = document.createElement('div');
-div.className = 'msg ' + (mine ? 'me' : 'them');
-div.textContent = text;
-messagesEl.appendChild(div);
-messagesEl.scrollTop = messagesEl.scrollHeight;
+  addBubble(mine).textContent = text;
+  scrollDown();
+}
+
+// الصورة المستلمة تظهر مغبشة حتى يضغط عليها المستخدم
+function addImage(src, mine) {
+  const div = addBubble(mine);
+  div.classList.add('clip');
+  const img = document.createElement('img');
+  img.onload = scrollDown;
+  img.src = src;
+  if (!mine) {
+    img.className = 'blur';
+    img.onclick = () => img.classList.remove('blur');
+  }
+  div.appendChild(img);
+}
+
+photoBtn.onclick = () => fileEl.click();
+
+// تصغير الصورة قبل إرسالها
+function sendPhoto(e) {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const current = match;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    if (current !== match || photoBtn.disabled) return;
+    const k = Math.min(1, 800 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = img.width * k;
+    c.height = img.height * k;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const data = c.toDataURL('image/jpeg', 0.7);
+    socket.emit('image', data);
+    addImage(data, true);
+  };
+  img.onerror = () => alert('ما قدرتش نفتح الصورة');
+  img.src = url;
+}
+fileEl.onchange = $('cam').onchange = sendPhoto;
+$('camera').onclick = () => $('cam').click();
+
+// ===== المكالمات (WebRTC) =====
+let call = null;
+let chain = Promise.resolve();
+const signal = (data) => socket.emit('signal', data);
+
+function endCall(notify) {
+  if (notify) signal({ type: 'end' });
+  if (call) {
+    if (call.pc) call.pc.close();
+    if (call.stream) call.stream.getTracks().forEach((t) => t.stop());
+  }
+  call = null;
+  $('callBox').hidden = $('incoming').hidden = true;
+  $('remote').srcObject = $('local').srcObject = null;
+}
+
+// تشغيل المايك والكاميرا
+async function openMedia(c) {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: c.video });
+    if (call !== c) { stream.getTracks().forEach((t) => t.stop()); return false; }
+    c.stream = stream;
+    $('local').srcObject = stream;
+    $('callBox').hidden = false;
+    return true;
+  } catch (e) {
+    alert('ما قدرتش نشغل المايك أو الكاميرا');
+    if (call === c) endCall(true);
+    return false;
+  }
+}
+
+function createPeer(c) {
+  c.pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  c.stream.getTracks().forEach((t) => c.pc.addTrack(t, c.stream));
+  c.pc.onicecandidate = (e) => { if (e.candidate) signal({ type: 'ice', candidate: e.candidate }); };
+  c.pc.ontrack = (e) => { $('remote').srcObject = e.streams[0]; };
+}
+
+async function startCall(video) {
+  if (call) return;
+  const c = call = { video };
+  if (await openMedia(c)) signal({ type: 'request', video });
+}
+
+$('voice').onclick = () => startCall(false);
+$('video').onclick = () => startCall(true);
+$('hang').onclick = () => endCall(true);
+$('reject').onclick = () => endCall(true);
+$('accept').onclick = async () => {
+  const c = call;
+  $('incoming').hidden = true;
+  if (await openMedia(c)) { createPeer(c); signal({ type: 'accept' }); }
+};
+
+async function onSignal(s) {
+  if (s.type === 'request') {
+    if (call) return;
+    call = { video: !!s.video };
+    $('incText').textContent = s.video ? 'مكالمة فيديو واردة' : 'مكالمة صوتية واردة';
+    $('incoming').hidden = false;
+    return;
+  }
+  if (s.type === 'end') return endCall(false);
+  const c = call;
+  if (!c || !c.stream) return;
+  if (s.type === 'accept') {
+    createPeer(c);
+    await c.pc.setLocalDescription(await c.pc.createOffer());
+    signal({ type: 'offer', sdp: c.pc.localDescription });
+  } else if (!c.pc) {
+    return;
+  } else if (s.type === 'offer') {
+    await c.pc.setRemoteDescription(s.sdp);
+    await c.pc.setLocalDescription(await c.pc.createAnswer());
+    signal({ type: 'answer', sdp: c.pc.localDescription });
+  } else if (s.type === 'answer') {
+    await c.pc.setRemoteDescription(s.sdp);
+  } else if (s.type === 'ice') {
+    await c.pc.addIceCandidate(s.candidate);
+  }
+}
+socket.on('signal', (s) => { chain = chain.then(() => onSignal(s)).catch(console.error); });
+
+$('report').onclick = () => { socket.emit('report'); search('skip'); };
+
+function search(event) {
+  match++;
+  messagesEl.innerHTML = '';
+  setChatEnabled(false);
+  skipBtn.disabled = false;
+  statusEl.textContent = 'جاري البحث...';
+  socket.emit(event);
 }
 
 startBtn.onclick = () => {
-messagesEl.innerHTML = '';
-socket.emit('find');
-statusEl.textContent = 'جاري البحث...';
-skipBtn.disabled = false;
+  if (confirm('هل عمرك 18 سنة أو أكثر؟')) search('find');
 };
+skipBtn.onclick = () => search('skip');
 
 sendBtn.onclick = () => {
-const t = textEl.value.trim();
-if (!t) return;
-socket.emit('message', t);
-addMessage(t, true);
-textEl.value = '';
+  const t = textEl.value.trim();
+  if (!t) return;
+  socket.emit('message', t);
+  addMessage(t, true);
+  textEl.value = '';
 };
 
 textEl.addEventListener('keydown', (e) => {
-if (e.key === 'Enter') sendBtn.click();
+  if (e.key === 'Enter') sendBtn.click();
 });
 
-skipBtn.onclick = () => {
-messagesEl.innerHTML = '';
-setChatEnabled(false);
-statusEl.textContent = 'جاري البحث...';
-socket.emit('skip');
-};
-
-socket.on('waiting', () => {
-statusEl.textContent = 'في انتظار شخص...';
-});
+socket.on('waiting', () => { statusEl.textContent = 'في انتظار شخص...'; });
 
 socket.on('matched', () => {
-statusEl.textContent = 'تم الاتصال! قل مرحبا';
-setChatEnabled(true);
+  match++;
+  statusEl.textContent = 'تم الاتصال! قل مرحبا';
+  setChatEnabled(true);
 });
 
 socket.on('message', (t) => addMessage(t, false));
+socket.on('image', (d) => addImage(d, false));
 
 socket.on('partner-left', () => {
-statusEl.textContent = 'الشخص غادر. اضغط تخطي للبحث عن غيره';
-setChatEnabled(false);
-skipBtn.disabled = false;
+  statusEl.textContent = 'الشخص غادر. اضغط تخطي للبحث عن غيره';
+  setChatEnabled(false);
 });
 </script>
 </body>
 </html>
+جرِّب "Gemini"
