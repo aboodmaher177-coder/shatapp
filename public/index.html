@@ -24,8 +24,15 @@ body { margin: 0; font-family: Arial, sans-serif; background: #f3f4f6; color: #1
 #nav button.active { opacity: 1; }
 #nav small { display: block; font-size: 12px; }
 .avatar { width: 90px; height: 90px; border-radius: 50%; background: #d1d5db; object-fit: cover; display: block; margin: 0 auto 10px; }
+.avatar.big { width: 140px; height: 140px; }
 .center { text-align: center; }
 .logout { background: #dc2626; }
+.row { display: flex; gap: 10px; margin-top: 14px; }
+.row button { flex: 1; padding: 14px; border: none; border-radius: 10px; font-size: 18px; color: #fff; cursor: pointer; }
+.ok { background: #16a34a; }
+.skip { background: #6b7280; }
+.hidden { display: none; }
+#searchStatus { text-align: center; font-size: 18px; margin: 16px 0; }
 </style>
 </head>
 <body>
@@ -54,10 +61,25 @@ body { margin: 0; font-family: Arial, sans-serif; background: #f3f4f6; color: #1
 <h2 class="center">الرسائل</h2>
 <p class="center">هنا تظهر محادثاتك. نضيفها في المرحلة الجاية.</p>
 </div>
+
 <div id="pageSearch" class="page active">
 <h2 class="center">بحث عشوائي</h2>
-<p class="center">هنا زر ابدأ والمكالمة الصوتية. نضيفها في المرحلة الجاية.</p>
+<div id="searchStatus">اضغط ابدأ للبحث عن شخص</div>
+
+<div id="matchCard" class="hidden">
+<img id="matchPhoto" class="avatar big" alt="">
+<p id="matchName" class="center" style="font-size:22px;font-weight:bold;margin:6px 0"></p>
+<p id="matchAge" class="center" style="margin:0"></p>
+<div class="row" id="choiceRow">
+<button id="btnSkip" class="skip">سكب</button>
+<button id="btnOk" class="ok">موافق</button>
 </div>
+</div>
+
+<button id="btnStart" class="main-btn">ابدأ</button>
+<button id="btnStop" class="main-btn skip hidden" style="margin-top:10px">إيقاف</button>
+</div>
+
 <div id="pageAccount" class="page">
 <h2 class="center">حسابي</h2>
 <img id="myPhoto" class="avatar" alt="">
@@ -74,9 +96,11 @@ body { margin: 0; font-family: Arial, sans-serif; background: #f3f4f6; color: #1
 </div>
 </div>
 
+<script src="/socket.io/socket.io.js"></script>
 <script>
 let mode = 'login';
 let photoData = '';
+let socket = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -142,6 +166,7 @@ $('myName').textContent = user.name;
 $('myAge').textContent = 'العمر: ' + user.age;
 $('myEmail').textContent = user.email;
 if (user.photo) $('myPhoto').src = user.photo; else $('myPhoto').removeAttribute('src');
+connectSocket();
 }
 
 document.querySelectorAll('#nav button').forEach((btn) => {
@@ -157,6 +182,63 @@ $('logout').onclick = () => {
 localStorage.removeItem('token');
 location.reload();
 };
+
+// ---------- البحث العشوائي ----------
+function idleUI(text) {
+$('searchStatus').textContent = text || 'اضغط ابدأ للبحث عن شخص';
+$('matchCard').classList.add('hidden');
+$('btnStart').classList.remove('hidden');
+$('btnStop').classList.add('hidden');
+}
+
+function connectSocket() {
+if (socket) return;
+socket = io({ auth: { token: localStorage.getItem('token') } });
+
+socket.on('searching', () => {
+$('searchStatus').textContent = 'جاري البحث...';
+$('matchCard').classList.add('hidden');
+$('btnStart').classList.add('hidden');
+$('btnStop').classList.remove('hidden');
+});
+
+socket.on('found', (u) => {
+$('searchStatus').textContent = 'لقينا شخص!';
+$('matchName').textContent = u.name;
+$('matchAge').textContent = 'العمر: ' + u.age;
+if (u.photo) $('matchPhoto').src = u.photo; else $('matchPhoto').removeAttribute('src');
+$('choiceRow').classList.remove('hidden');
+$('matchCard').classList.remove('hidden');
+$('btnStart').classList.add('hidden');
+$('btnStop').classList.remove('hidden');
+});
+
+socket.on('waiting-partner', () => {
+$('searchStatus').textContent = 'وافقت، ننتظر الشخص الثاني...';
+$('choiceRow').classList.add('hidden');
+});
+
+socket.on('connected', () => {
+$('searchStatus').textContent = 'كلاكما وافق! المكالمة الصوتية نضيفها في الخطوة الجاية.';
+$('choiceRow').classList.add('hidden');
+});
+
+socket.on('partner-left', () => {
+idleUI('الشخص خرج. اضغط ابدأ من جديد');
+});
+
+socket.on('stopped', () => idleUI());
+
+socket.on('connect_error', () => {
+localStorage.removeItem('token');
+location.reload();
+});
+}
+
+$('btnStart').onclick = () => socket.emit('start');
+$('btnStop').onclick = () => socket.emit('stop');
+$('btnSkip').onclick = () => socket.emit('skip');
+$('btnOk').onclick = () => socket.emit('accept');
 
 (async function init() {
 const token = localStorage.getItem('token');
